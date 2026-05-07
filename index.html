@@ -532,15 +532,21 @@ var savedOffsets  = {};  // { cid: {x,y,z, rx,ry,rz}, ... }
 var STORAGE_KEY = 'assembly_part_offsets_v2';
 
 function loadSavedOffsets() {
+  // Default offsets baked into the page (user-adjusted hole alignment & scaling)
+  var DEFAULT_OFFSETS = {"arm":{"x":0.03330160226536105,"y":0.6992982699135639,"z":0.01526102471176144,"dy":-1.7891129849692489,"rx":0,"ry":0,"rz":0,"sx":1.557967416600767,"sy":1.557967416600767,"sz":1.557967416600767},"plate":{"x":-0.6287201404251209,"y":0.6439195469908356,"z":0.04024545544369007,"dy":-0.24015699109510202,"rx":0.016035163373023128,"ry":0,"rz":1.5622715106684242,"sx":1.5826732299161024,"sy":0.5212363478022705,"sz":0.6355895282513154},"gimbal":{"x":-0.5910231149801821,"y":0.4018688253849977,"z":0.07918838367725584,"dy":0.9507555441349974,"rx":0,"ry":0,"rz":0,"sx":1.1940522965290001,"sy":1.1940522965290001,"sz":1.1940522965290001},"camera":{"x":-0.7611808753688898,"y":-0.27502428960164993,"z":-0.03363662197438291,"dy":1.7322041039530376,"rx":0,"ry":0,"rz":0,"sx":1.2298738654248702,"sy":1.2298738654248702,"sz":1.2298738654248702}};
+
   try {
     var raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       savedOffsets = JSON.parse(raw);
-      console.log('Loaded saved offsets:', savedOffsets);
+      console.log('Loaded saved offsets from localStorage');
       return true;
     }
-  } catch(e) { console.warn('Failed to load offsets:', e); }
-  savedOffsets = {};
+  } catch(e) { console.warn('Failed to load localStorage offsets:', e); }
+
+  // Fall back to baked-in defaults
+  savedOffsets = DEFAULT_OFFSETS;
+  console.log('Using baked-in default offsets');
   return false;
 }
 
