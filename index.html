@@ -1,0 +1,1552 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>车载吸盘拍摄减震臂 — 3D 装配展示</title>
+<style>
+  :root {
+    --card-bg: rgba(255,255,255,0.82);
+    --text: #1a202c;
+    --muted: #5a6b7c;
+    --accent: #4f8cf7;
+    --accent-glow: rgba(79,140,247,0.5);
+    --edit-color: #f59e0b;
+    --edit-glow: rgba(245,158,11,0.5);
+    --save-color: #10b981;
+    --save-glow: rgba(16,185,129,0.5);
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    font-family: 'PingFang SC','Microsoft YaHei','Noto Sans SC',system-ui,sans-serif;
+    background: linear-gradient(160deg, #f8fafc 0%, #e8f0f8 20%, #edf2f9 40%, #f0f4fa 60%, #eaf0f7 80%, #f5f7fb 100%);
+    background-attachment: fixed;
+    overflow: hidden;
+    height: 100vh; width: 100vw;
+    user-select: none; -webkit-user-select: none;
+  }
+  body.edit-mode .bg-orb { filter: blur(120px) hue-rotate(15deg); }
+
+  /* ── Ambient orbs ── */
+  .bg-orb {
+    position: fixed; border-radius: 50%; pointer-events: none; z-index: 0;
+    filter: blur(120px); will-change: transform; transition: filter 0.5s;
+  }
+  .orb-1 {
+    width:600px; height:600px;
+    background: radial-gradient(circle at 35% 35%, #c3d9ff, #8ab4f8);
+    top:-200px; left:-140px; opacity:0.4;
+    animation: drift1 20s ease-in-out infinite;
+  }
+  .orb-2 {
+    width:480px; height:480px;
+    background: radial-gradient(circle at 55% 45%, #ffe0b2, #ffcc80);
+    bottom:-160px; right:-100px; opacity:0.32;
+    animation: drift2 24s ease-in-out infinite;
+  }
+  .orb-3 {
+    width:380px; height:380px;
+    background: radial-gradient(circle at 50% 50%, #a5d6a7, #81c784);
+    top:50%; left:58%; opacity:0.28;
+    animation: drift3 22s ease-in-out infinite;
+  }
+  .orb-4 {
+    width:300px; height:300px;
+    background: radial-gradient(circle at 50% 50%, #ce93d8, #ba68c8);
+    top:15%; left:65%; opacity:0.18;
+    animation: drift4 26s ease-in-out infinite;
+  }
+  @keyframes drift1 {
+    0%,100%{transform:translate(0,0) scale(1)}
+    33%{transform:translate(80px,60px) scale(1.15)}
+    66%{transform:translate(-50px,-40px) scale(0.85)}
+  }
+  @keyframes drift2 {
+    0%,100%{transform:translate(0,0) scale(1)}
+    33%{transform:translate(-70px,-50px) scale(1.1)}
+    66%{transform:translate(40px,35px) scale(0.9)}
+  }
+  @keyframes drift3 {
+    0%,100%{transform:translate(0,0) scale(1)}
+    50%{transform:translate(-60px,-40px) scale(1.2)}
+  }
+  @keyframes drift4 {
+    0%,100%{transform:translate(0,0) scale(1)}
+    50%{transform:translate(50px,30px) scale(1.25)}
+  }
+
+  /* ── Canvas ── */
+  #three-canvas {
+    position:fixed; inset:0; z-index:1;
+    cursor: grab;
+  }
+  #three-canvas:active { cursor: grabbing; }
+  #three-canvas.pointing { cursor: pointer; }
+  body.edit-mode #three-canvas { cursor: crosshair; }
+
+  /* ── Loading ── */
+  .loading-screen {
+    position:fixed; inset:0; z-index:100;
+    display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+    background: linear-gradient(160deg, #f8fafc, #e8f0f8, #f5f7fb);
+    transition: opacity 0.6s, visibility 0.6s;
+  }
+  .loading-screen.done { opacity:0; visibility:hidden; pointer-events:none; }
+  .load-ring-wrap { position:relative; width:80px; height:80px; }
+  .load-ring {
+    width:80px; height:80px;
+    border:3px solid rgba(79,140,247,0.15); border-top-color: var(--accent);
+    border-radius:50%;
+    animation: spin 0.8s cubic-bezier(.6,.1,.4,.9) infinite;
+  }
+  .load-ring-inner {
+    position:absolute; inset:16px;
+    border:2px solid rgba(79,140,247,0.1); border-bottom-color: #5b8cc9;
+    border-radius:50%;
+    animation: spin 1.2s cubic-bezier(.6,.1,.4,.9) infinite reverse;
+  }
+  @keyframes spin { to{transform:rotate(360deg)} }
+  .load-bar-wrap {
+    width:280px; height:5px; background:#e2e8f0; border-radius:3px;
+    margin-top:28px; overflow:hidden;
+  }
+  .load-bar-fill {
+    height:100%; background: linear-gradient(90deg, #5b8cc9, #4f8cf7, #7b9eb3);
+    border-radius:3px; width:0%; transition: width 0.35s;
+  }
+  .load-label {
+    margin-top:16px; font-size:13px; color: var(--muted); font-weight:500;
+    letter-spacing:0.4px;
+  }
+  .load-err {
+    margin-top:12px; font-size:12px; color:#e53e3e; display:none; max-width:340px;
+    text-align:center; line-height:1.6;
+  }
+
+  /* ── Top bar ── */
+  .navbar {
+    position:fixed; top:24px; left:50%; transform:translateX(-50%);
+    z-index:10;
+    background: var(--card-bg);
+    backdrop-filter: blur(22px) saturate(1.5);
+    -webkit-backdrop-filter: blur(22px) saturate(1.5);
+    border:1px solid rgba(255,255,255,0.7);
+    border-radius:50px;
+    padding:10px 14px 10px 26px;
+    display:flex; align-items:center; gap:12px;
+    box-shadow: 0 4px 28px rgba(0,0,0,0.06), 0 1px 4px rgba(0,0,0,0.03);
+  }
+  .navbar .pulse {
+    width:10px; height:10px; border-radius:50%;
+    background: var(--accent);
+    box-shadow: 0 0 16px var(--accent-glow);
+    animation: pulse 2.4s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%,100%{box-shadow:0 0 10px var(--accent-glow)}
+    50%{box-shadow:0 0 26px rgba(79,140,247,0.75)}
+  }
+  .navbar .title { font-size:14px; font-weight:650; color:var(--text); letter-spacing:0.4px; }
+  .navbar .tag {
+    font-size:10.5px; font-weight:500; color:#6b7d95;
+    background:#f0f4fb; border-radius:20px; padding:4px 13px;
+    letter-spacing:0.3px;
+  }
+  .navbar .edit-indicator {
+    display:none; font-size:10.5px; font-weight:600; color:#b45309;
+    background:#fef3c7; border-radius:20px; padding:4px 13px;
+    letter-spacing:0.3px; animation: pulseEdit 1.5s ease-in-out infinite;
+  }
+  body.edit-mode .navbar .edit-indicator { display:inline-block; }
+  body.edit-mode .navbar .pulse { background: var(--edit-color); box-shadow: 0 0 16px var(--edit-glow); }
+  @keyframes pulseEdit {
+    0%,100%{box-shadow:0 0 8px var(--edit-glow)}
+    50%{box-shadow:0 0 20px rgba(245,158,11,0.6)}
+  }
+
+  /* ── Side panels ── */
+  .side-panel {
+    position:fixed; z-index:10;
+    background: var(--card-bg);
+    backdrop-filter: blur(22px) saturate(1.5);
+    -webkit-backdrop-filter: blur(22px) saturate(1.5);
+    border:1px solid rgba(255,255,255,0.7);
+    border-radius:18px;
+    box-shadow: 0 6px 30px rgba(0,0,0,0.07);
+    overflow:hidden;
+    transition: all 0.45s cubic-bezier(.4,0,.2,1);
+  }
+
+  .ref-panel {
+    left:20px; top:50%; transform:translateY(-50%);
+    width:210px;
+  }
+  .ref-panel.collapsed { width:44px; }
+  .ref-panel-header {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:12px 16px; cursor:pointer;
+    border-bottom:1px solid rgba(0,0,0,0.04);
+    font-size:12.5px; font-weight:650; color:var(--text);
+    white-space:nowrap; gap:8px;
+  }
+  .ref-panel-header .toggle {
+    width:24px; height:24px; border-radius:50%;
+    background:#f0f3f7; border:none; cursor:pointer;
+    font-size:12px; line-height:24px; text-align:center;
+    transition: transform 0.4s; flex-shrink:0;
+    color:#4a5568;
+  }
+  .ref-panel.collapsed .toggle { transform:rotate(180deg); }
+  .ref-panel-body {
+    padding:10px; overflow:hidden;
+    transition: max-height 0.45s; max-height:500px;
+  }
+  .ref-panel.collapsed .ref-panel-body { max-height:0; padding:0 10px; }
+  .ref-panel-body img {
+    width:100%; border-radius:10px; display:block;
+    cursor:pointer; transition: transform 0.3s;
+  }
+  .ref-panel-body img:hover { transform:scale(1.03); }
+  .ref-panel-label {
+    font-size:10.5px; color:var(--muted); text-align:center;
+    margin-top:6px; letter-spacing:0.3px;
+  }
+
+  .result-panel {
+    right:20px; top:50%; transform:translateY(-50%);
+    width:210px;
+    opacity:0; pointer-events:none;
+    transition: all 0.5s cubic-bezier(.4,0,.2,1);
+  }
+  .result-panel.visible { opacity:1; pointer-events:auto; }
+  .result-panel-body { padding:10px; }
+  .result-panel-body img {
+    width:100%; border-radius:10px; display:block;
+    cursor:pointer; transition: transform 0.3s;
+  }
+  .result-panel-body img:hover { transform:scale(1.03); }
+  .result-panel-label {
+    padding:10px 14px; font-size:12.5px; font-weight:650; color:var(--text);
+    text-align:center; letter-spacing:0.3px;
+    border-top:1px solid rgba(0,0,0,0.04);
+  }
+  .result-badge {
+    display:inline-block; font-size:10.5px; font-weight:600;
+    color:#2e7d32; background:#e8f5e9; border-radius:14px;
+    padding:3px 12px; margin-left:6px;
+  }
+
+  /* ── Component nav ── */
+  .comp-nav {
+    position:fixed; right:20px; top:50%; transform:translateY(-50%);
+    z-index:10;
+    display:flex; flex-direction:column; gap:8px;
+    transition: all 0.45s cubic-bezier(.4,0,.2,1);
+  }
+  .result-panel.visible ~ .comp-nav,
+  body.assembled .comp-nav { opacity:0; pointer-events:none; transform:translateY(-50%) translateX(20px); }
+
+  .comp-dot {
+    width:40px; height:40px; border-radius:50%;
+    background: var(--card-bg);
+    backdrop-filter: blur(22px) saturate(1.5);
+    -webkit-backdrop-filter: blur(22px) saturate(1.5);
+    border:1.5px solid rgba(255,255,255,0.8);
+    box-shadow:0 3px 14px rgba(0,0,0,0.05);
+    cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+    font-size:16px; position:relative;
+    transition: all 0.35s cubic-bezier(.4,0,.2,1);
+  }
+  .comp-dot:hover {
+    transform:scale(1.2);
+    box-shadow:0 8px 28px rgba(0,0,0,0.12);
+    border-color: var(--accent);
+  }
+  .comp-dot:active { transform:scale(0.92); }
+  .comp-dot .tip {
+    position:absolute; right:52px;
+    background: var(--card-bg);
+    backdrop-filter: blur(22px) saturate(1.5);
+    -webkit-backdrop-filter: blur(22px) saturate(1.5);
+    border-radius:12px; padding:8px 18px;
+    font-size:12px; font-weight:550; color:var(--text);
+    white-space:nowrap; pointer-events:none;
+    opacity:0; transform:translateX(10px);
+    transition: 0.28s ease;
+    box-shadow:0 6px 22px rgba(0,0,0,0.08);
+    border:1px solid rgba(255,255,255,0.6);
+  }
+  .comp-dot:hover .tip { opacity:1; transform:translateX(0); }
+
+  /* ── Controls ── */
+  .control-bar {
+    position:fixed; bottom:34px; left:50%; transform:translateX(-50%);
+    z-index:10;
+    display:flex; gap:12px;
+    flex-wrap:wrap; justify-content:center;
+  }
+  .btn {
+    padding:12px 24px; border-radius:40px;
+    border:1.5px solid rgba(255,255,255,0.65);
+    background: var(--card-bg);
+    backdrop-filter: blur(22px) saturate(1.5);
+    -webkit-backdrop-filter: blur(22px) saturate(1.5);
+    font-size:13.5px; font-weight:600; color:var(--text);
+    cursor:pointer; letter-spacing:0.4px;
+    transition: all 0.3s cubic-bezier(.4,0,.2,1);
+    box-shadow:0 3px 18px rgba(0,0,0,0.05);
+    display:flex; align-items:center; gap:8px;
+    white-space:nowrap;
+  }
+  .btn:hover {
+    transform:translateY(-4px);
+    box-shadow:0 10px 32px rgba(0,0,0,0.1);
+    border-color: var(--accent);
+  }
+  .btn:active { transform:translateY(0) scale(0.95); }
+  .btn.on {
+    background: linear-gradient(135deg, #4f8cf7, #5b8cc9);
+    color:#fff;
+    border-color: transparent;
+    box-shadow:0 6px 26px var(--accent-glow);
+  }
+
+  /* Edit mode button */
+  .btn.btn-edit { border-color: rgba(245,158,11,0.4); }
+  .btn.btn-edit.on {
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    box-shadow:0 6px 26px var(--edit-glow);
+  }
+  .btn.btn-save {
+    display:none;
+    border-color: rgba(16,185,129,0.5);
+    background: linear-gradient(135deg, #10b981, #059669);
+    color:#fff;
+    box-shadow:0 6px 26px var(--save-glow);
+  }
+  body.edit-mode .btn.btn-save { display:flex; }
+  body.edit-mode .btn.btn-explode,
+  body.edit-mode .btn.btn-assemble,
+  body.edit-mode .btn.btn-auto,
+  body.edit-mode .btn.btn-reset { opacity:0.5; pointer-events:none; }
+
+  .btn .ico { font-size:18px; line-height:1; }
+
+  /* ── Edit info bar ── */
+  .edit-info {
+    position:fixed; top:110px; left:50%; transform:translateX(-50%) translateY(-18px);
+    z-index:20;
+    background: rgba(254,243,199,0.92);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    border:1px solid rgba(245,158,11,0.4);
+    border-radius:24px; padding:11px 26px;
+    font-size:13px; font-weight:550; color:#92400e;
+    opacity:0; pointer-events:none;
+    transition: 0.45s cubic-bezier(.4,0,.2,1);
+    text-align:center;
+  }
+  body.edit-mode .edit-info { opacity:1; transform:translateX(-50%) translateY(0); }
+
+  /* ── Toast ── */
+  .toast {
+    position:fixed; top:155px; left:50%; transform:translateX(-50%) translateY(-18px);
+    z-index:20;
+    background: var(--card-bg);
+    backdrop-filter: blur(22px) saturate(1.5);
+    -webkit-backdrop-filter: blur(22px) saturate(1.5);
+    border:1px solid rgba(255,255,255,0.65);
+    border-radius:24px; padding:11px 26px;
+    font-size:13px; font-weight:500; color:var(--text);
+    opacity:0; pointer-events:none;
+    transition: 0.45s cubic-bezier(.4,0,.2,1);
+    box-shadow:0 8px 32px rgba(0,0,0,0.09);
+  }
+  .toast.visible {
+    opacity:1;
+    transform:translateX(-50%) translateY(0);
+  }
+
+  /* ── Ripple ── */
+  .ripple {
+    position:fixed; pointer-events:none; z-index:50;
+    border-radius:50%;
+    border:2px solid var(--accent);
+    animation: rippleOut 0.9s ease-out forwards;
+  }
+  @keyframes rippleOut {
+    0%{width:0;height:0;opacity:0.8;transform:translate(-50%,-50%)}
+    100%{width:140px;height:140px;opacity:0;transform:translate(-50%,-50%)}
+  }
+
+  /* ── Responsive ── */
+  @media (max-width:768px) {
+    .navbar { padding:8px 10px 8px 18px; gap:8px; border-radius:36px; }
+    .navbar .title { font-size:12px; }
+    .control-bar { bottom:18px; gap:7px; }
+    .btn { padding:10px 16px; font-size:11.5px; }
+    .ref-panel { left:6px; width:170px; }
+    .ref-panel.collapsed { width:38px; }
+    .result-panel { right:6px; width:170px; }
+    .comp-nav { right:6px; }
+    .comp-dot { width:34px; height:34px; font-size:14px; }
+    .edit-info { top:95px; font-size:11px; padding:8px 16px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bg-orb orb-1"></div>
+<div class="bg-orb orb-2"></div>
+<div class="bg-orb orb-3"></div>
+<div class="bg-orb orb-4"></div>
+
+<div class="loading-screen" id="loadingScreen">
+  <div class="load-ring-wrap">
+    <div class="load-ring"></div>
+    <div class="load-ring-inner"></div>
+  </div>
+  <div class="load-bar-wrap"><div class="load-bar-fill" id="loadBar"></div></div>
+  <div class="load-label" id="loadLabel">正在加载 3D 模型…</div>
+  <div class="load-err" id="loadErr"></div>
+</div>
+
+<div id="three-canvas"></div>
+
+<div class="navbar">
+  <div class="pulse"></div>
+  <span class="title">车载吸盘拍摄减震臂</span>
+  <span class="tag">3D 装配展示</span>
+  <span class="edit-indicator">⚙ 编辑模式</span>
+</div>
+
+<div class="edit-info" id="editInfo">
+  🎯 点击零件选中 → <b>G</b>移动 / <b>R</b>旋转 / <b>S</b>缩放 → 拖拽坐标轴 → <b style="color:#059669">点击保存</b>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="side-panel ref-panel" id="refPanel">
+  <div class="ref-panel-header" id="refToggle">
+    <span>📋 安装说明书</span>
+    <button class="toggle">◀</button>
+  </div>
+  <div class="ref-panel-body">
+    <img src="图片1.png" alt="安装说明书" title="点击查看大图" />
+    <div class="ref-panel-label">▲ 参考图片1对齐孔位进行装配</div>
+  </div>
+</div>
+
+<div class="side-panel result-panel" id="resultPanel">
+  <div class="result-panel-body">
+    <img src="装配完成图.png" alt="装配完成效果" title="点击查看大图" />
+  </div>
+  <div class="result-panel-label">✅ 装配完成效果 <span class="result-badge">4/4</span></div>
+</div>
+
+<div class="comp-nav" id="compNav"></div>
+
+<div class="control-bar">
+  <button class="btn btn-explode on" id="btnExplode">💥 散开展示</button>
+  <button class="btn btn-assemble" id="btnAssemble">🔧 装配合体</button>
+  <button class="btn btn-auto" id="btnAuto"><span id="autoIco">▶</span> 自动演示</button>
+  <button class="btn btn-reset" id="btnReset">🏠 复位视角</button>
+  <button class="btn btn-edit" id="btnEdit">✋ 编辑孔位</button>
+  <button class="btn btn-save" id="btnSave">💾 保存位置</button>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+
+// ═══════════════════════════════════════════
+//  Fix FileLoader for local file:// protocol
+// ═══════════════════════════════════════════
+var _origFileLoad = THREE.FileLoader.prototype.load;
+THREE.FileLoader.prototype.load = function(url, onLoad, onProgress, onError) {
+  var isLocal = !url.startsWith('http://') && !url.startsWith('https://') &&
+                !url.startsWith('blob:') && !url.startsWith('data:');
+  if (isLocal) {
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', url, true);
+    xhr.responseType = this.responseType;
+    xhr.onload = function() {
+      if (xhr.status === 200 || xhr.status === 0) onLoad(xhr.response);
+      else if (onError) onError(new Error('HTTP ' + xhr.status + ' loading: ' + url));
+    };
+    xhr.onerror = function() { if (onError) onError(new Error('Network error: ' + url)); };
+    if (onProgress) xhr.onprogress = function(e) { onProgress({ loaded: e.loaded, total: e.total }); };
+    xhr.send();
+    return;
+  }
+  _origFileLoad.call(this, url, onLoad, onProgress, onError);
+};
+
+// ═══════════════════════════════════════════
+//  Component data (top → bottom)
+// ═══════════════════════════════════════════
+var COMPONENTS = [
+  { id:'arm',    name:'车载吸盘拍摄减震臂', file:'车载吸盘拍摄减震臂.glb', emoji:'🦾', index:0,
+    baseColor:'#1a1a1a', roughness:0.35, metalness:0.6 },
+  { id:'plate',  name:'挂载转接板',         file:'挂载转接板.glb',         emoji:'🔩', index:1,
+    baseColor:'#222222', roughness:0.3,  metalness:0.65 },
+  { id:'gimbal', name:'M300云台相机安装架',  file:'M300云台相机安装架.glb', emoji:'📐', index:2,
+    baseColor:'#1e1e1e', roughness:0.38, metalness:0.55 },
+  { id:'camera', name:'FS60c高光谱相机',     file:'FS60c高光谱相机.glb',    emoji:'📷', index:3,
+    baseColor:'#252525', roughness:0.32, metalness:0.5  },
+];
+
+// ═══════════════════════════════════════════
+//  Global state
+// ═══════════════════════════════════════════
+var viewMode      = 'exploded';
+var isAuto        = false;
+var autoTimer     = null;
+var hoveredObj    = null;
+var isEditing     = false;
+var selectedPart  = null;
+var tcMode        = 'translate'; // 'translate' | 'rotate'
+var compMeta      = [];
+var assembledPos  = [];
+var explodedPos   = [];
+var savedOffsets  = {};  // { cid: {x,y,z, rx,ry,rz}, ... }
+
+// ═══════════════════════════════════════════
+//  localStorage helpers
+// ═══════════════════════════════════════════
+var STORAGE_KEY = 'assembly_part_offsets_v2';
+
+function loadSavedOffsets() {
+  try {
+    var raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      savedOffsets = JSON.parse(raw);
+      console.log('Loaded saved offsets:', savedOffsets);
+      return true;
+    }
+  } catch(e) { console.warn('Failed to load offsets:', e); }
+  savedOffsets = {};
+  return false;
+}
+
+function saveOffsetsToStorage() {
+  var offsets = {};
+  compGroups.forEach(function(g) {
+    var cid = g.userData.cid;
+    var dy = g.position.y - (g.userData._baseYAssembled || g.userData.yAssembled);
+    // If this part is currently highlighted (selected in edit mode),
+    // its scale includes a 1.03x multiplier — save the real scale instead
+    var sx = g.scale.x, sy = g.scale.y, sz = g.scale.z;
+    if (isEditing && g === selectedPart) {
+      sx /= 1.03; sy /= 1.03; sz /= 1.03;
+    }
+    offsets[cid] = {
+      x: g.position.x,
+      y: g.position.y,
+      z: g.position.z,
+      dy: dy,
+      rx: g.rotation.x,
+      ry: g.rotation.y,
+      rz: g.rotation.z,
+      sx: sx,
+      sy: sy,
+      sz: sz,
+    };
+  });
+  savedOffsets = offsets;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(offsets));
+    console.log('Saved offsets:', offsets);
+    return true;
+  } catch(e) {
+    console.error('Failed to save:', e);
+    return false;
+  }
+}
+
+function getOffsetFor(cid) {
+  var o = savedOffsets[cid] || {};
+  return {
+    x:  o.x  !== undefined ? o.x  : 0,
+    y:  o.y  !== undefined ? o.y  : 0,
+    z:  o.z  !== undefined ? o.z  : 0,
+    dy: o.dy !== undefined ? o.dy : 0,
+    rx: o.rx !== undefined ? o.rx : 0,
+    ry: o.ry !== undefined ? o.ry : 0,
+    rz: o.rz !== undefined ? o.rz : 0,
+    sx: o.sx !== undefined ? o.sx : 1,
+    sy: o.sy !== undefined ? o.sy : 1,
+    sz: o.sz !== undefined ? o.sz : 1,
+  };
+}
+
+// ═══════════════════════════════════════════
+//  Three.js setup
+// ═══════════════════════════════════════════
+var container = document.getElementById('three-canvas');
+
+var renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.35;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+container.appendChild(renderer.domElement);
+
+var scene = new THREE.Scene();
+scene.background = new THREE.Color('#e8f0f6');
+scene.fog = new THREE.Fog('#e8f0f6', 13, 42);
+
+var camera = new THREE.PerspectiveCamera(42, window.innerWidth/window.innerHeight, 0.2, 80);
+camera.position.set(4.5, 0.6, 8.5);
+
+var controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.05, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 2.5;
+controls.maxDistance = 20;
+controls.maxPolarAngle = Math.PI * 0.7;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.35;
+controls.update();
+
+// TransformControls for edit mode
+var transformControls = new TransformControls(camera, renderer.domElement);
+transformControls.setMode('translate');
+transformControls.setSize(0.7);
+transformControls.visible = false;
+scene.add(transformControls);
+
+transformControls.addEventListener('dragging-changed', function(event) {
+  controls.enabled = !event.value;
+});
+
+transformControls.addEventListener('objectChange', function() {
+  // Update offsets in real-time while dragging
+  if (selectedPart && isEditing) {
+    // Keep _origScale in sync so highlight removal doesn't revert TransformControls changes
+    selectedPart.userData._origScale = selectedPart.scale.clone().divideScalar(1.03);
+    saveOffsetsToStorage();
+  }
+});
+
+// ═══════════════════════════════════════════
+//  Lighting
+// ═══════════════════════════════════════════
+scene.add(new THREE.AmbientLight('#e8f0fa', 3.2));
+
+var key = new THREE.DirectionalLight('#ffffff', 7);
+key.position.set(7, 8, 9);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.near = 0.3; key.shadow.camera.far = 55;
+key.shadow.camera.left = -12; key.shadow.camera.right = 12;
+key.shadow.camera.top = 12; key.shadow.camera.bottom = -12;
+key.shadow.bias = -0.00005;
+key.shadow.normalBias = 0.02;
+scene.add(key);
+
+var fill = new THREE.DirectionalLight('#c8ddf8', 2.8);
+fill.position.set(-5, 4, -4);
+scene.add(fill);
+
+var rim = new THREE.DirectionalLight('#ffffff', 3.2);
+rim.position.set(0, -1, 7);
+scene.add(rim);
+
+var topLight = new THREE.DirectionalLight('#e0eaff', 1.8);
+topLight.position.set(0, 8, 1);
+scene.add(topLight);
+
+var hemi = new THREE.HemisphereLight('#d8e8ff', '#8899aa', 2.0);
+scene.add(hemi);
+
+// ═══════════════════════════════════════════
+//  Ground rings
+// ═══════════════════════════════════════════
+var ringGeo = new THREE.TorusGeometry(3.2, 0.02, 32, 120);
+var ring = new THREE.Mesh(ringGeo, new THREE.MeshStandardMaterial({
+  color:'#c8d4e6', roughness:0.6, metalness:0.3, transparent:true, opacity:0.5
+}));
+ring.rotation.x = -Math.PI/2;
+ring.position.y = -5.5;
+ring.receiveShadow = true;
+scene.add(ring);
+
+var ring2 = new THREE.Mesh(
+  new THREE.TorusGeometry(3.8, 0.015, 32, 120),
+  new THREE.MeshStandardMaterial({ color:'#d0dae8', roughness:0.5, metalness:0.25, transparent:true, opacity:0.35 })
+);
+ring2.rotation.x = -Math.PI/2;
+ring2.position.y = -5.52;
+scene.add(ring2);
+
+// ═══════════════════════════════════════════
+//  Floating particles
+// ═══════════════════════════════════════════
+var pN = 300;
+var pArr = new Float32Array(pN*3);
+for (var i=0; i<pN; i++) {
+  pArr[i*3]   = (Math.random()-0.5)*18;
+  pArr[i*3+1] = (Math.random()-0.5)*14;
+  pArr[i*3+2] = (Math.random()-0.5)*12;
+}
+var pGeo = new THREE.BufferGeometry();
+pGeo.setAttribute('position', new THREE.BufferAttribute(pArr,3));
+var particles = new THREE.Points(pGeo, new THREE.PointsMaterial({
+  color:'#b0c8e8', size:0.035, blending:THREE.AdditiveBlending,
+  depthWrite:false, transparent:true, opacity:0.38,
+}));
+scene.add(particles);
+
+// Sparkle particles
+var sparkN = 80;
+var sparkArr = new Float32Array(sparkN*3);
+var sparkVel = new Float32Array(sparkN*3);
+var sparkLife = new Float32Array(sparkN);
+for (var i=0; i<sparkN; i++) {
+  sparkArr[i*3]=0; sparkArr[i*3+1]=0; sparkArr[i*3+2]=0;
+  sparkVel[i*3]=0; sparkVel[i*3+1]=0; sparkVel[i*3+2]=0;
+  sparkLife[i]=0;
+}
+var sparkGeo = new THREE.BufferGeometry();
+sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkArr,3));
+var sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({
+  color:'#ffd54f', size:0.06, blending:THREE.AdditiveBlending,
+  depthWrite:false, transparent:true, opacity:0.9,
+}));
+sparks.visible = false;
+scene.add(sparks);
+
+// ═══════════════════════════════════════════
+//  GLTF loading
+// ═══════════════════════════════════════════
+var gltfLoader = new GLTFLoader();
+var compGroups = [];
+
+function updateLoadingBar(loaded, total) {
+  document.getElementById('loadBar').style.width = Math.round(loaded/total*100)+'%';
+}
+
+var filesLoaded = 0;
+var totalFiles = COMPONENTS.length;
+
+function applyPartMaterials(model, comp) {
+  model.traverse(function(node) {
+    if (!node.isMesh) return;
+    node.castShadow = true;
+    node.receiveShadow = true;
+
+    var mats = Array.isArray(node.material) ? node.material : [node.material];
+
+    var newMats = mats.map(function(mat) {
+      var newMat = mat.clone();
+      if (newMat.color) {
+        var origHex = mat.color.getHex();
+        var isWhite = origHex === 0xffffff || origHex === 0xcccccc || origHex === 0xdddddd;
+        if (isWhite && !mat.map && !mat.emissiveMap) {
+          newMat.color.set(comp.baseColor);
+        } else if (!mat.map && !mat.emissiveMap) {
+          newMat.color.set(comp.baseColor);
+          newMat.color.multiplyScalar(0.85);
+        }
+      }
+      if (newMat.roughness !== undefined) newMat.roughness = comp.roughness;
+      if (newMat.metalness !== undefined) newMat.metalness = comp.metalness;
+      newMat.needsUpdate = true;
+      return newMat;
+    });
+
+    if (Array.isArray(node.material)) node.material = newMats;
+    else node.material = newMats[0];
+  });
+}
+
+function loadOneModel(comp) {
+  return new Promise(function(resolve) {
+    console.log('Loading:', comp.file);
+    gltfLoader.load(
+      comp.file,
+      function(gltf) {
+        filesLoaded++;
+        updateLoadingBar(filesLoaded, totalFiles);
+        document.getElementById('loadLabel').textContent =
+          '已加载 ' + filesLoaded + '/' + totalFiles + '：' + comp.name;
+        console.log('✓ Loaded:', comp.file, '(' + filesLoaded + '/' + totalFiles + ')');
+
+        var model = gltf.scene;
+        applyPartMaterials(model, comp);
+
+        var box = new THREE.Box3().setFromObject(model);
+        var size = box.getSize(new THREE.Vector3());
+        var center = box.getCenter(new THREE.Vector3());
+
+        var wrapper = new THREE.Group();
+        wrapper.name = comp.id;
+        wrapper.add(model);
+
+        var maxDim = Math.max(size.x, size.y, size.z, 0.01);
+        var targetSize = 2.2;
+        var scaleVal = targetSize / maxDim;
+        model.position.set(-center.x, -center.y, -center.z);
+        wrapper.scale.setScalar(scaleVal);
+
+        var actualSize = new THREE.Vector3(
+          size.x * scaleVal,
+          size.y * scaleVal,
+          size.z * scaleVal
+        );
+
+        // Glow ring
+        var glowGeo = new THREE.TorusGeometry(
+          Math.max(actualSize.x, actualSize.z) * 0.55 + 0.05,
+          0.025, 16, 80
+        );
+        var glowMat = new THREE.MeshBasicMaterial({
+          color: new THREE.Color(comp.baseColor).multiplyScalar(1.4),
+          transparent: true, opacity: 0, depthWrite: false,
+        });
+        var glowRing = new THREE.Mesh(glowGeo, glowMat);
+        glowRing.name = 'glow';
+        glowRing.visible = false;
+        wrapper.add(glowRing);
+
+        wrapper.userData = { cid:comp.id, name:comp.name, glowRing:glowRing };
+        scene.add(wrapper);
+        compGroups.push(wrapper);
+
+        resolve({ group:wrapper, size:actualSize, comp:comp });
+      },
+      function(xhr) {
+        if (xhr.total) {
+          document.getElementById('loadLabel').textContent =
+            '加载 ' + comp.name + '… ' + Math.round(xhr.loaded/xhr.total*100) + '%';
+        }
+      },
+      function(err) {
+        console.error('✗ Failed:', comp.file, err);
+        filesLoaded++;
+        updateLoadingBar(filesLoaded, totalFiles);
+        resolve(null);
+      }
+    );
+  });
+}
+
+// ═══════════════════════════════════════════
+//  Position calculation
+// ═══════════════════════════════════════════
+function computePositions(metaList) {
+  var heights = metaList.map(function(m) { return m.size.y; });
+  var gapAssembled = 0.03;
+  var gapExploded  = 0.8;
+
+  assembledPos = [];
+  explodedPos  = [];
+
+  var totalH = heights.reduce(function(s,h){return s+h;}, 0) + gapAssembled*(heights.length-1);
+  var curY = totalH/2;
+  for (var i=0; i<metaList.length; i++) {
+    assembledPos.push(curY - heights[i]/2);
+    curY -= heights[i] + gapAssembled;
+  }
+
+  var totalExplH = heights.reduce(function(s,h){return s+h;}, 0) + gapExploded*(heights.length-1);
+  curY = totalExplH/2;
+  for (var i=0; i<metaList.length; i++) {
+    explodedPos.push(curY - heights[i]/2);
+    curY -= heights[i] + gapExploded;
+  }
+
+  metaList.forEach(function(meta, i) {
+    var cid = meta.comp.id;
+    var offset = getOffsetFor(cid);
+
+    // Base Y from position calculation
+    var baseYAssembled = assembledPos[i];
+    var baseYExploded  = explodedPos[i];
+
+    // Apply saved Y delta on top of assembled position
+    var adjAssembled = baseYAssembled + offset.dy;
+    // Exploded always uses the computed spread-apart position
+    var adjExploded  = baseYExploded;
+
+    meta.group.userData._baseYAssembled = baseYAssembled;  // Anchor — never changes
+    meta.group.userData.yAssembled = adjAssembled;
+    meta.group.userData.yExploded  = adjExploded;
+    meta.group.userData.yNow       = adjExploded;
+    meta.group.userData.yTarget    = adjExploded;
+    meta.group.userData.idx        = i;
+    meta.group.userData.baseY      = adjExploded;
+    meta.group.userData.offsetX    = offset.x;
+    meta.group.userData.offsetZ    = offset.z;
+    meta.group.userData.offsetDY   = offset.dy;
+    meta.group.userData.offsetRX   = offset.rx;
+    meta.group.userData.offsetRY   = offset.ry;
+    meta.group.userData.offsetRZ   = offset.rz;
+    meta.group.userData.offsetSX   = offset.sx;
+    meta.group.userData.offsetSY   = offset.sy;
+    meta.group.userData.offsetSZ   = offset.sz;
+
+    // Apply offsets
+    meta.group.position.y = adjExploded;
+    meta.group.position.x = offset.x;
+    meta.group.position.z = offset.z;
+    meta.group.rotation.x = offset.rx;
+    meta.group.rotation.y = offset.ry;
+    meta.group.rotation.z = offset.rz;
+    meta.group.scale.x    = offset.sx;
+    meta.group.scale.y    = offset.sy;
+    meta.group.scale.z    = offset.sz;
+  });
+}
+
+// ═══════════════════════════════════════════
+//  Post-load wiring
+// ═══════════════════════════════════════════
+function afterModelsLoaded(metaList) {
+  if (metaList.length === 0) {
+    document.getElementById('loadLabel').textContent = '模型加载失败';
+    document.getElementById('loadErr').style.display = 'block';
+    document.getElementById('loadErr').textContent =
+      '请检查：1) glb文件是否在网页同级目录  2) 是否通过本地服务器打开';
+    document.getElementById('loadBar').style.background = '#e53e3e';
+    return;
+  }
+
+  computePositions(metaList);
+  buildCompNav();
+  initInteraction();
+  applyAllOffsets();
+  animate();
+
+  var hasSaved = Object.keys(savedOffsets).length > 0;
+
+  setTimeout(function() {
+    document.getElementById('loadingScreen').classList.add('done');
+    var loaded = metaList.map(function(m){return m.comp.name;}).join('、');
+    var msg = '✅ 已加载 ' + metaList.length + '/' + COMPONENTS.length + ' 个零件：' + loaded;
+    if (hasSaved) msg += '（已恢复保存的孔位）';
+    toast(msg);
+  }, 700);
+}
+
+// ═══════════════════════════════════════════
+//  Component nav
+// ═══════════════════════════════════════════
+function buildCompNav() {
+  var nav = document.getElementById('compNav');
+  nav.innerHTML = '';
+  COMPONENTS.forEach(function(c) {
+    var dot = document.createElement('div');
+    dot.className = 'comp-dot';
+    dot.innerHTML = c.emoji + '<span class="tip">' + c.name + '</span>';
+    dot.addEventListener('click', function(e) {
+      e.stopPropagation();
+      focusPart(c.id);
+      spawnClickRipple(e);
+    });
+    nav.appendChild(dot);
+  });
+}
+
+// ═══════════════════════════════════════════
+//  Toast
+// ═══════════════════════════════════════════
+var toastId = 0;
+function toast(msg) {
+  var el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('visible');
+  var tid = ++toastId;
+  setTimeout(function() { if (tid===toastId) el.classList.remove('visible'); }, 2800);
+}
+
+// ═══════════════════════════════════════════
+//  Ripple
+// ═══════════════════════════════════════════
+function spawnClickRipple(e) {
+  var ripple = document.createElement('div');
+  ripple.className = 'ripple';
+  ripple.style.left = e.clientX + 'px';
+  ripple.style.top = e.clientY + 'px';
+  document.body.appendChild(ripple);
+  ripple.addEventListener('animationend', function() { ripple.remove(); });
+}
+
+// ═══════════════════════════════════════════
+//  Sparkle burst
+// ═══════════════════════════════════════════
+function triggerSparkles(originY) {
+  for (var i=0; i<sparkN; i++) {
+    sparkArr[i*3]   = (Math.random()-0.5)*0.6;
+    sparkArr[i*3+1] = originY + (Math.random()-0.5)*0.4;
+    sparkArr[i*3+2] = (Math.random()-0.5)*0.6;
+    sparkVel[i*3]   = (Math.random()-0.5)*3.5;
+    sparkVel[i*3+1] = (Math.random()-0.5)*3.5;
+    sparkVel[i*3+2] = (Math.random()-0.5)*3.5;
+    sparkLife[i]    = Math.random()*1.8 + 0.4;
+  }
+  sparkGeo.attributes.position.needsUpdate = true;
+  sparks.visible = true;
+}
+
+// ═══════════════════════════════════════════
+//  Camera animation
+// ═══════════════════════════════════════════
+function animateCamera(targetPos, targetLook, duration) {
+  duration = duration || 1200;
+  var sPos = camera.position.clone();
+  var sTar = controls.target.clone();
+  var ePos = targetPos.clone();
+  var eTar = targetLook.clone();
+  var t0 = performance.now();
+  function step(now) {
+    var raw = Math.min((now-t0)/duration, 1);
+    var t = raw<0.5 ? 2*raw*raw : -1+(4-2*raw)*raw;
+    camera.position.lerpVectors(sPos, ePos, t);
+    controls.target.lerpVectors(sTar, eTar, t);
+    controls.update();
+    if (raw<1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
+function focusPart(cid) {
+  var g = findGroupByCid(cid);
+  if (!g) return;
+  var p = g.position.clone();
+  animateCamera(
+    new THREE.Vector3(p.x+1.6, p.y+0.4, p.z+5.5),
+    new THREE.Vector3(p.x, p.y, p.z), 1100
+  );
+  toast('🔍 聚焦：' + g.userData.name);
+}
+
+function resetCameraView() {
+  animateCamera(
+    new THREE.Vector3(4.5, 0.6, 8.5),
+    new THREE.Vector3(0, 0.05, 0), 900
+  );
+  toast('🏠 视角已复位');
+}
+
+// ═══════════════════════════════════════════
+//  View mode switching
+// ═══════════════════════════════════════════
+function setViewMode(mode) {
+  if (viewMode === mode) return;
+  viewMode = mode;
+
+  compGroups.forEach(function(g) {
+    g.userData.yTarget = mode==='assembled' ? g.userData.yAssembled : g.userData.yExploded;
+  });
+
+  var avgY = mode==='assembled'
+    ? assembledPos.reduce(function(a,b){return a+b;},0)/assembledPos.length
+    : explodedPos.reduce(function(a,b){return a+b;},0)/explodedPos.length;
+  triggerSparkles(avgY);
+
+  document.getElementById('btnExplode').classList.toggle('on', mode==='exploded');
+  document.getElementById('btnAssemble').classList.toggle('on', mode==='assembled');
+  document.getElementById('resultPanel').classList.toggle('visible', mode==='assembled');
+  document.body.classList.toggle('assembled', mode==='assembled');
+
+  controls.autoRotate = mode !== 'assembled' && !isEditing;
+
+  var msgs = {
+    exploded:  '💥 散开展示 — 点击右侧圆点或3D零件聚焦查看',
+    assembled: '✅ 装配合体完成 — 右侧展示装配效果图',
+  };
+  toast(msgs[mode] || '');
+}
+
+// ═══════════════════════════════════════════
+//  Edit mode
+// ═══════════════════════════════════════════
+function findGroupByCid(cid) {
+  for (var i=0; i<compGroups.length; i++) {
+    if (compGroups[i].userData.cid === cid) return compGroups[i];
+  }
+  return null;
+}
+
+function selectPartForEdit(group) {
+  if (selectedPart === group) return;
+  deselectPart();
+  selectedPart = group;
+  setHighlight(group, true);
+  tcMode = 'translate';
+  transformControls.setMode('translate');
+  transformControls.attach(group);
+  transformControls.visible = true;
+  toast('🎯 已选中：' + group.userData.name + ' — 按 G移动 / R旋转 / S缩放');
+}
+
+function deselectPart() {
+  if (selectedPart) {
+    var currentRealScale = selectedPart.scale.clone().divideScalar(1.03);
+    setHighlight(selectedPart, false);
+    selectedPart.scale.copy(currentRealScale);
+
+    // Sync yTarget to current position so the part doesn't snap back
+    selectedPart.userData.yTarget = selectedPart.position.y;
+    selectedPart.userData.yNow    = selectedPart.position.y;
+
+    transformControls.detach();
+  }
+  selectedPart = null;
+  transformControls.visible = false;
+}
+
+function enterEditMode() {
+  isEditing = true;
+  // Stop auto-play if running — would interfere with manual positioning
+  if (isAuto) {
+    isAuto = false;
+    clearTimeout(autoTimer);
+    document.getElementById('autoIco').textContent = '▶';
+    document.getElementById('btnAuto').classList.remove('on');
+  }
+  document.body.classList.add('edit-mode');
+  document.getElementById('btnEdit').classList.add('on');
+  document.getElementById('btnEdit').innerHTML = '✋ 退出编辑';
+  // Switch to assembled view so user can align holes
+  setViewMode('assembled');
+  controls.autoRotate = false;
+  toast('🎯 编辑模式：点击零件 → G移动/R旋转/S缩放 → 拖拽 → 保存');
+}
+
+function exitEditMode() {
+  isEditing = false;
+  deselectPart();
+  document.body.classList.remove('edit-mode');
+  document.getElementById('btnEdit').classList.remove('on');
+  document.getElementById('btnEdit').innerHTML = '✋ 编辑孔位';
+  controls.autoRotate = viewMode !== 'assembled';
+  toast('已退出编辑模式');
+}
+
+function toggleEditMode() {
+  if (isEditing) exitEditMode();
+  else enterEditMode();
+}
+
+function savePositions() {
+  if (!isEditing) return;
+  var ok = saveOffsetsToStorage();
+  if (ok) {
+    // Update saved offsets in userData
+    compGroups.forEach(function(g) {
+      var dy = g.position.y - (g.userData._baseYAssembled || g.userData.yAssembled);
+      g.userData.offsetX  = g.position.x;
+      g.userData.offsetZ  = g.position.z;
+      g.userData.offsetDY = dy;
+      g.userData.offsetRX = g.rotation.x;
+      g.userData.offsetRY = g.rotation.y;
+      g.userData.offsetRZ = g.rotation.z;
+      g.userData.offsetSX = g.scale.x;
+      g.userData.offsetSY = g.scale.y;
+      g.userData.offsetSZ = g.scale.z;
+    });
+    // Stay in assembled mode after saving
+    setViewMode('assembled');
+    toast('💾 位置/旋转/缩放已保存！刷新页面或下次打开将自动恢复');
+  } else {
+    toast('❌ 保存失败，请重试');
+  }
+}
+
+function resetOffsets() {
+  savedOffsets = {};
+  try { localStorage.removeItem(STORAGE_KEY); } catch(e) {}
+  compGroups.forEach(function(g) {
+    g.position.x = 0;
+    g.position.z = 0;
+    // Reset Y to original computed base
+    if (g.userData._baseYAssembled !== undefined) {
+      g.userData.yAssembled = g.userData._baseYAssembled;
+    }
+    g.userData.yTarget = g.userData.yAssembled;
+    g.userData.yNow    = g.userData.yAssembled;
+    g.position.y       = g.userData.yAssembled;
+    g.rotation.x = 0;
+    g.rotation.y = 0;
+    g.rotation.z = 0;
+    g.scale.x = 1; g.scale.y = 1; g.scale.z = 1;
+    g.userData.offsetX  = 0;
+    g.userData.offsetZ  = 0;
+    g.userData.offsetDY = 0;
+    g.userData.offsetRX = 0;
+    g.userData.offsetRY = 0;
+    g.userData.offsetRZ = 0;
+    g.userData.offsetSX = 1;
+    g.userData.offsetSY = 1;
+    g.userData.offsetSZ = 1;
+  });
+  deselectPart();
+  toast('🔄 孔位和缩放已重置为默认');
+}
+
+function applyAllOffsets() {
+  compGroups.forEach(function(g) {
+    var cid = g.userData.cid;
+    var offset = getOffsetFor(cid);
+    g.position.x = offset.x;
+    g.position.z = offset.z;
+    g.rotation.x = offset.rx;
+    g.rotation.y = offset.ry;
+    g.rotation.z = offset.rz;
+    g.scale.x    = offset.sx;
+    g.scale.y    = offset.sy;
+    g.scale.z    = offset.sz;
+    g.userData.offsetX  = offset.x;
+    g.userData.offsetZ  = offset.z;
+    g.userData.offsetDY = offset.dy;
+    g.userData.offsetRX = offset.rx;
+    g.userData.offsetRY = offset.ry;
+    g.userData.offsetRZ = offset.rz;
+    g.userData.offsetSX = offset.sx;
+    g.userData.offsetSY = offset.sy;
+    g.userData.offsetSZ = offset.sz;
+  });
+}
+
+// ═══════════════════════════════════════════
+//  Auto-play
+// ═══════════════════════════════════════════
+function toggleAuto() {
+  isAuto = !isAuto;
+  document.getElementById('autoIco').textContent = isAuto ? '⏸' : '▶';
+  document.getElementById('btnAuto').classList.toggle('on', isAuto);
+  toast(isAuto ? '⏸ 自动演示已开启' : '▶ 自动演示已停止');
+  if (isAuto) autoCycle(); else clearTimeout(autoTimer);
+}
+
+function autoCycle() {
+  if (!isAuto) return;
+  setViewMode(viewMode==='exploded' ? 'assembled' : 'exploded');
+  autoTimer = setTimeout(autoCycle, 4500);
+}
+
+// ═══════════════════════════════════════════
+//  Raycaster
+// ═══════════════════════════════════════════
+var raycaster = new THREE.Raycaster();
+var pointer = new THREE.Vector2();
+
+function getCompFromHit(hits) {
+  for (var i=0; i<hits.length; i++) {
+    var obj = hits[i].object;
+    while (obj) {
+      if (compGroups.indexOf(obj) >= 0) return obj;
+      obj = obj.parent;
+    }
+  }
+  return null;
+}
+
+function setHighlight(group, on) {
+  if (!group || !group.userData) return;
+
+  var glow = group.userData.glowRing;
+  if (glow) {
+    glow.visible = on;
+    glow.material.opacity = on ? 0.7 : 0;
+  }
+
+  group.traverse(function(node) {
+    if (node.isMesh && node.material && node.name !== 'glow') {
+      var mats = Array.isArray(node.material) ? node.material : [node.material];
+      mats.forEach(function(m) {
+        if (m.emissive) {
+          m.emissive = m.emissive || new THREE.Color();
+          m.emissive.setHex(on ? 0x333333 : 0x000000);
+          m.emissiveIntensity = on ? 0.28 : 0;
+        }
+        if (m.roughness !== undefined) {
+          if (m._origRoughness === undefined) m._origRoughness = m.roughness;
+          m.roughness = on ? m._origRoughness * 0.7 : m._origRoughness;
+        }
+      });
+    }
+  });
+
+  if (on) {
+    group.userData._origScale = group.scale.clone();
+    group.scale.multiplyScalar(1.03);
+  } else if (group.userData._origScale) {
+    group.scale.copy(group.userData._origScale);
+  }
+}
+
+function onPointerMove(e) {
+  if (isEditing && selectedPart) return; // No hover highlight while editing
+  pointer.x = (e.clientX/window.innerWidth)*2-1;
+  pointer.y = -(e.clientY/window.innerHeight)*2+1;
+  raycaster.setFromCamera(pointer, camera);
+  var hits = raycaster.intersectObjects(compGroups, true);
+  var hc = getCompFromHit(hits);
+  var canvas = document.getElementById('three-canvas');
+  if (hc && hc !== hoveredObj) {
+    if (hoveredObj) setHighlight(hoveredObj, false);
+    hoveredObj = hc;
+    setHighlight(hoveredObj, true);
+    canvas.classList.add('pointing');
+  } else if (!hc && hoveredObj) {
+    setHighlight(hoveredObj, false);
+    hoveredObj = null;
+    canvas.classList.remove('pointing');
+  }
+}
+
+function onClickCanvas(e) {
+  if (e.target.closest('button')||e.target.closest('.comp-dot')||
+      e.target.closest('.ref-panel-header')||e.target.closest('.side-panel')) return;
+
+  pointer.x = (e.clientX/window.innerWidth)*2-1;
+  pointer.y = -(e.clientY/window.innerHeight)*2+1;
+  raycaster.setFromCamera(pointer, camera);
+  var hc = getCompFromHit(raycaster.intersectObjects(compGroups, true));
+
+  if (hc) {
+    if (isEditing) {
+      // Edit mode: select part for transform
+      selectPartForEdit(hc);
+      spawnClickRipple(e);
+    } else {
+      // Normal mode: focus on part
+      focusPart(hc.userData.cid);
+      spawnClickRipple(e);
+      triggerSparkles(hc.position.y);
+    }
+  } else {
+    // Clicked empty space
+    if (isEditing && selectedPart) {
+      deselectPart();
+    }
+  }
+}
+
+// ═══════════════════════════════════════════
+//  Keyboard
+// ═══════════════════════════════════════════
+function onKey(e) {
+  // Don't intercept when typing in inputs
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+
+  switch(e.key) {
+    case '1': if (!isEditing) setViewMode('exploded'); break;
+    case '2': if (!isEditing) setViewMode('assembled'); break;
+    case ' ': e.preventDefault(); if (!isEditing) toggleAuto(); break;
+    case 'r': case 'R':
+      if (isEditing && selectedPart) {
+        tcMode = 'rotate';
+        transformControls.setMode('rotate');
+        toast('🔄 旋转模式 — 拖拽红/绿/蓝圆环绕轴旋转');
+      } else if (!isEditing) {
+        resetCameraView();
+      }
+      break;
+    case 'f': case 'F':
+      if (!isEditing && hoveredObj) focusPart(hoveredObj.userData.cid);
+      break;
+    case 'a': case 'A':
+      if (!isEditing) {
+        controls.autoRotate = !controls.autoRotate;
+        toast(controls.autoRotate ? '🔄 自动旋转已开启' : '🔒 自动旋转已暂停');
+      }
+      break;
+    case 'e': case 'E': toggleEditMode(); break;
+    case 'Escape':
+      if (isEditing) {
+        if (selectedPart) deselectPart();
+        else exitEditMode();
+      }
+      break;
+    case 's': case 'S':
+      if (isEditing) {
+        if (e.ctrlKey) { e.preventDefault(); savePositions(); }
+        else if (selectedPart) {
+          tcMode = 'scale';
+          transformControls.setMode('scale');
+          toast('📏 缩放模式 — 拖拽红/绿/蓝方块调整大小');
+        }
+      }
+      break;
+    case 'g': case 'G':
+      if (isEditing && selectedPart) {
+        tcMode = 'translate';
+        transformControls.setMode('translate');
+        toast('📐 移动模式 — 拖拽红/绿/蓝箭头调整 X/Y/Z 位置');
+      }
+      break;
+  }
+}
+
+// ═══════════════════════════════════════════
+//  Animation loop
+// ═══════════════════════════════════════════
+var clock = new THREE.Clock();
+function animate() {
+  requestAnimationFrame(animate);
+  var dt = Math.min(clock.getDelta(), 0.12);
+  var t = performance.now()*0.001;
+  controls.update();
+
+  var speed = 7.5;
+  compGroups.forEach(function(g) {
+    var ud = g.userData;
+    if (ud.yTarget === undefined) return;
+
+    // In edit mode, don't animate the selected part — user is manually positioning it
+    if (isEditing && g === selectedPart) return;
+
+    ud.yNow += (ud.yTarget - ud.yNow) * Math.min(speed*dt, 1);
+    g.position.y = ud.yNow;
+
+    if (viewMode==='exploded' && !isEditing) {
+      g.position.y += Math.sin(t*1.2 + ud.idx*1.6)*0.06;
+      g.rotation.y += (Math.sin(t*0.7 + ud.idx*1.3)*0.015 - g.rotation.y) * 0.02;
+    } else if (!isEditing) {
+      g.rotation.y += (0 - g.rotation.y) * 0.08;
+    }
+  });
+
+  // Sparkle animation
+  if (sparks.visible) {
+    var anyAlive = false;
+    for (var i=0; i<sparkN; i++) {
+      if (sparkLife[i] > 0) {
+        anyAlive = true;
+        sparkArr[i*3]   += sparkVel[i*3] * dt;
+        sparkArr[i*3+1] += sparkVel[i*3+1] * dt;
+        sparkArr[i*3+2] += sparkVel[i*3+2] * dt;
+        sparkVel[i*3+1] += 1.2 * dt;
+        sparkLife[i]    -= dt;
+      } else {
+        sparkArr[i*3]=0; sparkArr[i*3+1]=-100; sparkArr[i*3+2]=0;
+      }
+    }
+    sparks.material.opacity = anyAlive ? 0.85 : 0;
+    if (!anyAlive) sparks.visible = false;
+    sparkGeo.attributes.position.needsUpdate = true;
+  }
+
+  particles.rotation.y += dt*0.035;
+  particles.rotation.x += dt*0.012;
+
+  renderer.render(scene, camera);
+}
+
+// ═══════════════════════════════════════════
+//  Resize
+// ═══════════════════════════════════════════
+function onResize() {
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+
+// ═══════════════════════════════════════════
+//  Reference panels
+// ═══════════════════════════════════════════
+function initReferencePanel() {
+  var panel = document.getElementById('refPanel');
+  var toggle = document.getElementById('refToggle');
+  toggle.addEventListener('click', function() {
+    panel.classList.toggle('collapsed');
+  });
+  var refImg = panel.querySelector('img');
+  if (refImg) {
+    refImg.addEventListener('click', function(e) {
+      e.stopPropagation();
+      window.open('图片1.png', '_blank');
+    });
+  }
+  var resultImg = document.querySelector('#resultPanel img');
+  if (resultImg) {
+    resultImg.addEventListener('click', function(e) {
+      e.stopPropagation();
+      window.open('装配完成图.png', '_blank');
+    });
+  }
+}
+
+// ═══════════════════════════════════════════
+//  Init
+// ═══════════════════════════════════════════
+function initInteraction() {
+  window.addEventListener('resize', onResize);
+  window.addEventListener('keydown', onKey);
+  window.addEventListener('pointermove', onPointerMove);
+  window.addEventListener('click', onClickCanvas);
+
+  document.getElementById('btnExplode').addEventListener('click', function(){ setViewMode('exploded'); });
+  document.getElementById('btnAssemble').addEventListener('click', function(){ setViewMode('assembled'); });
+  document.getElementById('btnAuto').addEventListener('click', toggleAuto);
+  document.getElementById('btnReset').addEventListener('click', resetCameraView);
+  document.getElementById('btnEdit').addEventListener('click', toggleEditMode);
+  document.getElementById('btnSave').addEventListener('click', savePositions);
+
+  // Right-click on edit button = reset offsets
+  document.getElementById('btnEdit').addEventListener('contextmenu', function(e) {
+    e.preventDefault();
+    if (confirm('确定要重置所有孔位到默认位置吗？')) {
+      resetOffsets();
+    }
+  });
+}
+
+async function init() {
+  // Load saved offsets first
+  var hasOffsets = loadSavedOffsets();
+
+  initReferencePanel();
+
+  var metaList = [];
+
+  var forceTimer = setTimeout(function() {
+    if (document.getElementById('loadingScreen').classList.contains('done')) return;
+    console.warn('Loading timeout');
+    document.getElementById('loadLabel').textContent = '加载超时，使用已加载的模型…';
+    afterModelsLoaded(metaList);
+  }, 45000);
+
+  for (var i=0; i<COMPONENTS.length; i++) {
+    try {
+      var result = await loadOneModel(COMPONENTS[i]);
+      if (result) metaList.push(result);
+      else console.warn('Skipped:', COMPONENTS[i].file);
+    } catch (e) {
+      console.error('Load error:', COMPONENTS[i].file, e);
+    }
+  }
+
+  clearTimeout(forceTimer);
+  console.log('All models processed:', metaList.length, '/', COMPONENTS.length);
+  afterModelsLoaded(metaList);
+}
+
+init();
+</script>
+</body>
+</html>
